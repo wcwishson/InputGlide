@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Darwin
 import IOKit
 import IOKit.hid
 import IOKit.hidsystem
@@ -552,9 +553,139 @@ enum PermissionHelper {
 }
 
 @MainActor
+private final class LoginItemController {
+    struct ExistingConfiguration {
+        let startsMinimized: Bool
+    }
+
+    private enum ConfigurationError: LocalizedError {
+        case unableToRegister(Int32)
+
+        var errorDescription: String? {
+            switch self {
+            case .unableToRegister(let status):
+                return "Could not update the macOS startup item (launchctl status \(status))."
+            }
+        }
+    }
+
+    private static let label = "com.wcwishson.macinputtweak.login"
+    private static let legacyLabel = "com.weimingchen.capslockfix.login"
+
+    private let fileManager = FileManager.default
+
+    private var launchAgentsDirectory: URL {
+        fileManager.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+    }
+
+    private var configurationURL: URL {
+        launchAgentsDirectory.appendingPathComponent("\(Self.label).plist")
+    }
+
+    private var legacyConfigurationURL: URL {
+        launchAgentsDirectory.appendingPathComponent("\(Self.legacyLabel).plist")
+    }
+
+    func existingConfiguration() -> ExistingConfiguration? {
+        if let configuration = readConfiguration(at: configurationURL) {
+            return configuration
+        }
+        return readConfiguration(at: legacyConfigurationURL)
+    }
+
+    func configure(enabled: Bool, startsMinimized: Bool) throws {
+        if enabled {
+            try install(startsMinimized: startsMinimized)
+        } else {
+            removeLoadedEntry(Self.label)
+            removeLoadedEntry(Self.legacyLabel)
+            try removeIfPresent(configurationURL)
+            try removeIfPresent(legacyConfigurationURL)
+        }
+    }
+
+    private func install(startsMinimized: Bool) throws {
+        try fileManager.createDirectory(
+            at: launchAgentsDirectory,
+            withIntermediateDirectories: true
+        )
+
+        removeLoadedEntry(Self.label)
+        removeLoadedEntry(Self.legacyLabel)
+        try removeIfPresent(legacyConfigurationURL)
+
+        let appPath = URL(fileURLWithPath: Bundle.main.bundlePath)
+            .resolvingSymlinksInPath()
+            .path
+        var arguments = ["/usr/bin/open", "-g", appPath, "--args"]
+        if startsMinimized {
+            arguments.append("--background")
+        }
+
+        let propertyList: [String: Any] = [
+            "Label": Self.label,
+            "LimitLoadToSessionType": "Aqua",
+            "ProgramArguments": arguments,
+            "RunAtLoad": true,
+        ]
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: propertyList,
+            format: .xml,
+            options: 0
+        )
+        try data.write(to: configurationURL, options: .atomic)
+
+        let status = try runLaunchctl(["bootstrap", "gui/\(getuid())", configurationURL.path])
+        guard status == 0 else {
+            try? removeIfPresent(configurationURL)
+            throw ConfigurationError.unableToRegister(status)
+        }
+    }
+
+    private func readConfiguration(at url: URL) -> ExistingConfiguration? {
+        guard
+            let data = try? Data(contentsOf: url),
+            let propertyList = try? PropertyListSerialization.propertyList(
+                from: data,
+                options: [],
+                format: nil
+            ),
+            let dictionary = propertyList as? [String: Any],
+            let arguments = dictionary["ProgramArguments"] as? [String],
+            arguments.first == "/usr/bin/open"
+        else {
+            return nil
+        }
+
+        return ExistingConfiguration(startsMinimized: arguments.contains("--background"))
+    }
+
+    private func removeLoadedEntry(_ label: String) {
+        _ = try? runLaunchctl(["bootout", "gui/\(getuid())/\(label)"])
+    }
+
+    private func removeIfPresent(_ url: URL) throws {
+        guard fileManager.fileExists(atPath: url.path) else { return }
+        try fileManager.removeItem(at: url)
+    }
+
+    private func runLaunchctl(_ arguments: [String]) throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = arguments
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus
+    }
+}
+
+@MainActor
 final class ControlsWindowController: NSWindowController, NSWindowDelegate {
     var onToggleInstantCaps: ((Bool) -> Void)?
     var onToggleWindowInputMemory: ((Bool) -> Void)?
+    var onToggleStartWithMacOS: ((Bool) -> Void)?
+    var onToggleStartMinimized: ((Bool) -> Void)?
     var onOpenAccessibility: (() -> Void)?
     var onOpenInputMonitoring: (() -> Void)?
     var onWindowClosed: (() -> Void)?
@@ -569,11 +700,21 @@ final class ControlsWindowController: NSWindowController, NSWindowDelegate {
         target: nil,
         action: nil
     )
+    private let startWithMacOSCheckbox = NSButton(
+        checkboxWithTitle: "Start with macOS",
+        target: nil,
+        action: nil
+    )
+    private let startMinimizedCheckbox = NSButton(
+        checkboxWithTitle: "Start minimized",
+        target: nil,
+        action: nil
+    )
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
 
     init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 300),
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 380),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -595,6 +736,11 @@ final class ControlsWindowController: NSWindowController, NSWindowDelegate {
     func setFeatureStates(instantCapsEnabled: Bool, windowInputMemoryEnabled: Bool) {
         instantCapsCheckbox.state = instantCapsEnabled ? .on : .off
         windowInputMemoryCheckbox.state = windowInputMemoryEnabled ? .on : .off
+    }
+
+    func setStartupStates(startWithMacOSEnabled: Bool, startMinimizedEnabled: Bool) {
+        startWithMacOSCheckbox.state = startWithMacOSEnabled ? .on : .off
+        startMinimizedCheckbox.state = startMinimizedEnabled ? .on : .off
     }
 
     func setStatus(text: String, isError: Bool) {
@@ -621,6 +767,23 @@ final class ControlsWindowController: NSWindowController, NSWindowDelegate {
         windowInputMemoryCheckbox.action = #selector(windowInputMemoryCheckboxChanged)
         windowInputMemoryCheckbox.font = NSFont.systemFont(ofSize: 14, weight: .medium)
 
+        startWithMacOSCheckbox.target = self
+        startWithMacOSCheckbox.action = #selector(startWithMacOSCheckboxChanged)
+        startWithMacOSCheckbox.font = NSFont.systemFont(ofSize: 14, weight: .medium)
+
+        startMinimizedCheckbox.target = self
+        startMinimizedCheckbox.action = #selector(startMinimizedCheckboxChanged)
+        startMinimizedCheckbox.font = NSFont.systemFont(ofSize: 14, weight: .medium)
+        startMinimizedCheckbox.toolTip = "Start in the menu bar without showing the control window."
+
+        let startMinimizedIndent = NSView()
+        startMinimizedIndent.translatesAutoresizingMaskIntoConstraints = false
+        startMinimizedIndent.widthAnchor.constraint(equalToConstant: 20).isActive = true
+        let startMinimizedRow = NSStackView(views: [startMinimizedIndent, startMinimizedCheckbox])
+        startMinimizedRow.orientation = .horizontal
+        startMinimizedRow.alignment = .centerY
+        startMinimizedRow.spacing = 0
+
         statusLabel.lineBreakMode = .byWordWrapping
         statusLabel.maximumNumberOfLines = 7
         statusLabel.font = NSFont.systemFont(ofSize: 13)
@@ -643,7 +806,16 @@ final class ControlsWindowController: NSWindowController, NSWindowDelegate {
         buttonStack.alignment = .leading
         buttonStack.spacing = 10
 
-        let stack = NSStackView(views: [titleLabel, subtitleLabel, instantCapsCheckbox, windowInputMemoryCheckbox, statusLabel, buttonStack])
+        let stack = NSStackView(views: [
+            titleLabel,
+            subtitleLabel,
+            instantCapsCheckbox,
+            windowInputMemoryCheckbox,
+            startWithMacOSCheckbox,
+            startMinimizedRow,
+            statusLabel,
+            buttonStack,
+        ])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
@@ -666,6 +838,14 @@ final class ControlsWindowController: NSWindowController, NSWindowDelegate {
         onToggleWindowInputMemory?(windowInputMemoryCheckbox.state == .on)
     }
 
+    @objc private func startWithMacOSCheckboxChanged() {
+        onToggleStartWithMacOS?(startWithMacOSCheckbox.state == .on)
+    }
+
+    @objc private func startMinimizedCheckboxChanged() {
+        onToggleStartMinimized?(startMinimizedCheckbox.state == .on)
+    }
+
     @objc private func openAccessibilityClicked() {
         onOpenAccessibility?()
     }
@@ -683,9 +863,12 @@ final class ControlsWindowController: NSWindowController, NSWindowDelegate {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let instantCapsPreferenceKey = "InstantCapsEnabled"
     private static let windowInputMemoryPreferenceKey = "WindowInputMemoryEnabled"
+    private static let startWithMacOSPreferenceKey = "StartWithMacOSEnabled"
+    private static let startMinimizedPreferenceKey = "StartMinimizedEnabled"
 
     private let remapper = CapsLockRemapper()
     private let windowSpecificInputMemory = WindowSpecificInputMemory()
+    private let loginItemController = LoginItemController()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let statusContextMenu = NSMenu()
     private let toggleInstantCapsMenuItem = NSMenuItem(title: "Turn On Instant Caps Lock", action: #selector(toggleInstantCapsFromMenu), keyEquivalent: "")
@@ -694,10 +877,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var isInstantCapsEnabled: Bool
     private var isWindowInputMemoryEnabled: Bool
+    private var isStartWithMacOSEnabled: Bool
+    private var isStartMinimizedEnabled: Bool
     private var remapperRunning = false
     private var lastHookError: String?
     private var remapperWarning: String?
     private var windowSpecificInputStatus: String?
+    private var startupError: String?
     private var controlsWindowController: ControlsWindowController!
     private var permissionRetryTimer: Timer?
     private let startsHidden = ProcessInfo.processInfo.arguments.contains("--background")
@@ -706,10 +892,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let defaults = UserDefaults.standard
         isInstantCapsEnabled = defaults.object(forKey: Self.instantCapsPreferenceKey) as? Bool ?? false
         isWindowInputMemoryEnabled = defaults.object(forKey: Self.windowInputMemoryPreferenceKey) as? Bool ?? false
+        isStartWithMacOSEnabled = defaults.object(forKey: Self.startWithMacOSPreferenceKey) as? Bool ?? false
+        isStartMinimizedEnabled = defaults.object(forKey: Self.startMinimizedPreferenceKey) as? Bool ?? false
         super.init()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        initializeStartupSettings()
         NSApp.setActivationPolicy(startsHidden ? .accessory : .regular)
         installStatusItem()
         installContextMenu()
@@ -782,6 +971,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controlsWindowController.onToggleWindowInputMemory = { [weak self] enabled in
             self?.setWindowInputMemoryEnabled(enabled, promptForPermission: enabled)
         }
+        controlsWindowController.onToggleStartWithMacOS = { [weak self] enabled in
+            self?.setStartWithMacOSEnabled(enabled)
+        }
+        controlsWindowController.onToggleStartMinimized = { [weak self] enabled in
+            self?.setStartMinimizedEnabled(enabled)
+        }
         controlsWindowController.onOpenAccessibility = { [weak self] in
             self?.openAccessibilitySettings()
         }
@@ -808,6 +1003,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set(enabled, forKey: Self.windowInputMemoryPreferenceKey)
         applyWindowInputMemorySetting(promptForPermission: promptForPermission)
         refreshUI(capsModeEnabled: remapper.capsModeEnabled)
+    }
+
+    private func setStartWithMacOSEnabled(_ enabled: Bool) {
+        updateStartupSettings(
+            startWithMacOS: enabled,
+            startMinimized: enabled && isStartMinimizedEnabled
+        )
+    }
+
+    private func setStartMinimizedEnabled(_ enabled: Bool) {
+        updateStartupSettings(
+            startWithMacOS: enabled || isStartWithMacOSEnabled,
+            startMinimized: enabled
+        )
+    }
+
+    private func updateStartupSettings(startWithMacOS: Bool, startMinimized: Bool) {
+        let previousStartWithMacOSValue = isStartWithMacOSEnabled
+        let previousStartMinimizedValue = isStartMinimizedEnabled
+        let normalizedStartMinimized = startWithMacOS && startMinimized
+
+        isStartWithMacOSEnabled = startWithMacOS
+        isStartMinimizedEnabled = normalizedStartMinimized
+
+        do {
+            try loginItemController.configure(
+                enabled: startWithMacOS,
+                startsMinimized: normalizedStartMinimized
+            )
+            let defaults = UserDefaults.standard
+            defaults.set(startWithMacOS, forKey: Self.startWithMacOSPreferenceKey)
+            defaults.set(normalizedStartMinimized, forKey: Self.startMinimizedPreferenceKey)
+            startupError = nil
+        } catch {
+            isStartWithMacOSEnabled = previousStartWithMacOSValue
+            isStartMinimizedEnabled = previousStartMinimizedValue
+            startupError = error.localizedDescription
+        }
+
+        refreshUI(capsModeEnabled: remapper.capsModeEnabled)
+    }
+
+    private func initializeStartupSettings() {
+        let defaults = UserDefaults.standard
+        let hasStoredStartupPreference = defaults.object(forKey: Self.startWithMacOSPreferenceKey) != nil
+
+        if !hasStoredStartupPreference,
+           let existingConfiguration = loginItemController.existingConfiguration()
+        {
+            isStartWithMacOSEnabled = true
+            isStartMinimizedEnabled = existingConfiguration.startsMinimized
+            defaults.set(true, forKey: Self.startWithMacOSPreferenceKey)
+            defaults.set(isStartMinimizedEnabled, forKey: Self.startMinimizedPreferenceKey)
+        }
+
+        if isStartMinimizedEnabled {
+            isStartWithMacOSEnabled = true
+        }
+
+        do {
+            if isStartWithMacOSEnabled {
+                try loginItemController.configure(
+                    enabled: true,
+                    startsMinimized: isStartMinimizedEnabled
+                )
+            } else if loginItemController.existingConfiguration() != nil {
+                try loginItemController.configure(enabled: false, startsMinimized: false)
+            }
+            defaults.set(isStartWithMacOSEnabled, forKey: Self.startWithMacOSPreferenceKey)
+            defaults.set(isStartMinimizedEnabled, forKey: Self.startMinimizedPreferenceKey)
+            startupError = nil
+        } catch {
+            startupError = error.localizedDescription
+        }
     }
 
     private func applyFeatureSettings(promptForPermission: Bool) {
@@ -904,8 +1173,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             instantCapsEnabled: isInstantCapsEnabled,
             windowInputMemoryEnabled: isWindowInputMemoryEnabled
         )
+        controlsWindowController?.setStartupStates(
+            startWithMacOSEnabled: isStartWithMacOSEnabled,
+            startMinimizedEnabled: isStartMinimizedEnabled
+        )
         toggleInstantCapsMenuItem.title = isInstantCapsEnabled ? "Turn Off Instant Caps Lock" : "Turn On Instant Caps Lock"
         toggleWindowInputMemoryMenuItem.title = isWindowInputMemoryEnabled ? "Turn Off Window Input Memory" : "Turn On Window Input Memory"
+
+        if let startupError {
+            controlsWindowController?.setStatus(text: startupError, isError: true)
+            setStatusBarIcon(mode: .error)
+            return
+        }
 
         if !isInstantCapsEnabled && !isWindowInputMemoryEnabled {
             controlsWindowController?.setStatus(text: "Both tweaks are off. macOS input behavior is unchanged.", isError: false)

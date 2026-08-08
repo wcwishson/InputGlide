@@ -13,11 +13,11 @@ Both features are optional. If a checkbox is off, that part of macOS input behav
 - ALL CAPS English typing from English, Apple Chinese Simplified Pinyin, and Apple Chinese Traditional Pinyin.
 - Optional per-window input source memory for normal typing.
 - A menu bar icon so you know the app is still running.
-- A simple control window with two checkboxes.
+- A simple control window for both input tweaks and startup behavior.
 
 ## Download and Install
 
-1. Download `Mac-Input-Tweak-2.0.0.zip` from the GitHub Releases page.
+1. Download `Mac-Input-Tweak-2.0.1.zip` from the GitHub Releases page.
 2. Unzip it.
 3. Drag `Mac Input Tweak.app` into your `Applications` folder.
 4. Open `Mac Input Tweak.app`.
@@ -28,9 +28,11 @@ If macOS warns that the app was downloaded from the internet, right-click the ap
 
 ## How to Use
 
-- Launch the app: the control window, Dock icon, and menu bar icon appear.
+- Launch the app manually: the control window, Dock icon, and menu bar icon appear.
 - Check `Enable instant Caps Lock` if you want Windows-like Caps Lock behavior.
 - Check `Enable window-specific input memory` if you want each window to remember its own input source.
+- Check `Start with macOS` to start the app automatically when you sign in.
+- Check `Start minimized` to automatically enable `Start with macOS` and start with only the menu bar icon visible.
 - Close the control window: the app keeps running in the menu bar and the Dock icon disappears.
 - Left-click the menu bar icon: bring the control window and Dock icon back.
 - Right-click the menu bar icon: toggle either feature or quit the app.
@@ -57,11 +59,7 @@ The app window also has buttons for `Open Accessibility` and `Open Input Monitor
 
 ## Start With macOS
 
-If you want Mac Input Tweak to start automatically:
-
-1. Open `System Settings`.
-2. Go to `General -> Login Items & Extensions`.
-3. Add `Mac Input Tweak.app` to `Open at Login`.
+Use the `Start with macOS` checkbox in the app window. Keep `Start minimized` checked if you want only the menu bar icon to appear at login; uncheck it if you want the control window to open as well.
 
 ## Build From Source
 

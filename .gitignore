@@ -8,6 +8,7 @@
 
 # Local build outputs
 DerivedData/
+SignedDerivedData*/
 XcodeDerived/
 dist/
 CapsLockFix.app/

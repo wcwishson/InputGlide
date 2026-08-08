@@ -29,9 +29,10 @@ targets:
     info:
       path: Resources/Info.plist
       properties:
-        CFBundleShortVersionString: "2.0.0"
-        CFBundleVersion: "200"
+        CFBundleShortVersionString: "2.0.1"
+        CFBundleVersion: "201"
         LSMinimumSystemVersion: "13.0"
+        LSUIElement: true
         NSHighResolutionCapable: true
     settings:
       base:
@@ -45,5 +46,5 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_KEY_CFBundleIconName: AppIcon
         INFOPLIST_KEY_LSMinimumSystemVersion: "13.0"
-        INFOPLIST_KEY_LSUIElement: NO
+        INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_NSHighResolutionCapable: YES
