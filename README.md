@@ -1,83 +1,69 @@
 # Mac Input Tweak
 
-Mac Input Tweak is a small macOS menu bar app for two input fixes:
+Switch between English and Pinyin without losing track of which language you were using in each window. Mac Input Tweak lives in the macOS menu bar and can also make Caps Lock respond to a quick tap.
 
-- `Enable instant Caps Lock`: press Caps Lock and immediately type English letters in ALL CAPS, including when you were using Apple Chinese Simplified or Traditional Pinyin.
-- `Enable window-specific input memory`: remember the input source you used in each window, then restore it when you switch back to that window.
+**[Download Mac Input Tweak 2.1.0](https://github.com/wcwishson/Mac-Input-Tweak/releases/download/v2.1.0/Mac-Input-Tweak-2.1.0.zip)** | [All releases](https://github.com/wcwishson/Mac-Input-Tweak/releases)
 
-Both features are optional. If a checkbox is off, that part of macOS input behavior stays normal.
+Requires macOS 13 or later. One download works on Apple silicon and Intel Macs.
 
-## What You Get
+## What's new in 2.1.0
 
-- Instant Caps Lock response with no macOS press-and-hold delay.
-- ALL CAPS English typing from English, Apple Chinese Simplified Pinyin, and Apple Chinese Traditional Pinyin.
-- Optional per-window input source memory for normal typing.
-- A menu bar icon so you know the app is still running.
-- A simple control window for both input tweaks and startup behavior.
+- **More reliable language shortcuts.** Quick taps on Option+Space, Control+Space, or your own input source shortcut are less likely to switch languages twice.
+- **Better memory for separate windows.** Switching between windows of the same app is more reliable, including after you manually change the language in one window.
+- **Fewer delays in text fields.** The app gives macOS a chance to restore the language itself before making a change.
 
-## Download and Install
+## Install or update
 
-1. Download `Mac-Input-Tweak-2.0.1.zip` from the GitHub Releases page.
-2. Unzip it.
-3. Drag `Mac Input Tweak.app` into your `Applications` folder.
-4. Open `Mac Input Tweak.app`.
-5. Turn on the features you want.
-6. Grant the macOS permissions the app asks for.
+1. Download `Mac-Input-Tweak-2.1.0.zip` above and double-click it to unzip. The GitHub **Source code** archives do not contain the app.
+2. If you already use Mac Input Tweak, right-click its menu bar icon and choose **Quit**.
+3. Drag `Mac Input Tweak.app` to **Applications**, replacing the older copy if prompted.
+4. Open the app from **Applications** and check the permissions below.
 
-If macOS warns that the app was downloaded from the internet, right-click the app, choose `Open`, then choose `Open` again.
+This build uses an Apple Development signature and is not notarized by Apple. If macOS blocks the first launch, review [Apple's guide to safely opening apps](https://support.apple.com/en-us/102445) before deciding whether to proceed.
 
-## How to Use
+### Permissions
 
-- Launch the app manually: the control window, Dock icon, and menu bar icon appear.
-- Check `Enable instant Caps Lock` if you want Windows-like Caps Lock behavior.
-- Check `Enable window-specific input memory` if you want each window to remember its own input source.
-- Check `Start with macOS` to start the app automatically when you sign in.
-- Check `Start minimized` to automatically enable `Start with macOS` and start with only the menu bar icon visible.
-- Close the control window: the app keeps running in the menu bar and the Dock icon disappears.
-- Left-click the menu bar icon: bring the control window and Dock icon back.
-- Right-click the menu bar icon: toggle either feature or quit the app.
+Use the buttons in the app to open **System Settings > Privacy & Security**. Enable **Mac Input Tweak** under:
 
-To stop the app completely, right-click the menu bar icon and choose `Quit`.
+- **Accessibility** for input switching shortcuts, window memory, and instant Caps Lock.
+- **Input Monitoring** if you use instant Caps Lock.
 
-## Permissions
+If macOS asks you to quit and reopen the app, do so before trying the shortcuts.
 
-Mac Input Tweak may need macOS privacy permissions:
+## Switching languages
 
-- Accessibility: needed by both features.
-- Input Monitoring: needed by instant Caps Lock.
+Use the shortcuts you already have under **System Settings > Keyboard > Keyboard Shortcuts > Input Sources**. The app follows the enabled key combinations for the previous and next input sources. It does not change your settings.
 
-Open:
+Shortcut handling is automatic while Mac Input Tweak runs, even with both optional features off. To return to standard macOS behavior, right-click the menu bar icon and choose **Quit**.
 
-`System Settings -> Privacy & Security`
+### Remember a language for each window
 
-Then enable `Mac Input Tweak` under:
+Turn on **Enable window-specific input memory**. For example:
 
-- Accessibility
-- Input Monitoring
+1. Open two separate windows in the same app.
+2. Select English in the first window and Pinyin in the second.
+3. Switch back to the first window. English should return. If you change that window to another input source, the app remembers your new choice.
 
-The app window also has buttons for `Open Accessibility` and `Open Input Monitoring`.
+Memory lasts while the app and the windows stay open. It depends on how each app reports its windows to macOS. Tabs may share one setting, and apps that report focus changes late may take longer to switch.
 
-## Start With macOS
+### Type in all caps
 
-Use the `Start with macOS` checkbox in the app window. Keep `Start minimized` checked if you want only the menu bar icon to appear at login; uncheck it if you want the control window to open as well.
+Turn on **Enable instant Caps Lock**. Tap Caps Lock once to type uppercase English letters, including when you started in Apple Simplified or Traditional Pinyin. Tap again to resume normal typing. Window memory pauses while Caps mode is on.
 
-## Build From Source
+The menu bar icon shows Caps mode. Some external keyboards may not update their Caps Lock light consistently.
 
-If you want to build the app yourself:
+## Startup and menu bar
 
-```bash
-xcodegen generate
-open MacInputTweak.xcodeproj
-```
+| Setting | What happens at login |
+| --- | --- |
+| Both startup options off | Open the app manually when you need it. |
+| **Start with macOS** | The control window, Dock icon, and menu bar icon appear. |
+| **Start minimized** | Only the menu bar icon appears. This also enables **Start with macOS**. |
 
-Then build or run the `MacInputTweak` scheme in Xcode.
+Close the window to hide it and the Dock icon without quitting. Click the menu bar icon to reopen the controls. Right-click it to toggle instant Caps Lock, toggle window memory, or quit.
 
-Xcode creates `Mac Input Tweak.app` in its build output folder. The source repo does not store a built `.app` file.
+## Build from source
 
-## Developer Notes
+Open `MacInputTweak.xcodeproj` in Xcode, select the `MacInputTweak` scheme, and choose your signing team under **Signing & Capabilities**. Choose **Product > Build** or **Product > Run**.
 
-- Instant Caps Lock uses an internal Caps Lock state instead of trusting macOS's delayed Caps Lock state.
-- Caps Lock key events are swallowed while instant mode is enabled.
-- Letter keys are rewritten to uppercase only while Caps mode is on.
-- Window-specific input memory pauses while Caps mode is on so it does not fight the Caps Lock behavior.
-- Caps Lock keycap light sync is best-effort and may depend on keyboard hardware.
+The Xcode project is included. If you change `project.yml`, run `xcodegen generate` to regenerate it.

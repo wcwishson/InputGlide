@@ -10,6 +10,7 @@
 		4B1974825C79BB659A16AE45 /* MacInputTweak.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0D206D5262464AAD360A45 /* MacInputTweak.swift */; };
 		90E3D7E8BC6134B9BB53CA7F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E52C2034A50C422BD30459EB /* Assets.xcassets */; };
 		B45A374B66A9FC3A10346B6F /* WindowSpecificInputIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 288B3CC30BA292D67E2E06AD /* WindowSpecificInputIntegration.swift */; };
+		E7462FC18A70F7186E7F298C /* InputSwitchShortcutFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1AC2B79DCFB1B2BE67577DF /* InputSwitchShortcutFix.swift */; };
 		F8C2CD75B949ADFFB60912DD /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CF321572F8E8121680FA547 /* main.swift */; };
 /* End PBXBuildFile section */
 
@@ -19,6 +20,7 @@
 		2CF321572F8E8121680FA547 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		BF0D206D5262464AAD360A45 /* MacInputTweak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputTweak.swift; sourceTree = "<group>"; };
 		E52C2034A50C422BD30459EB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F1AC2B79DCFB1B2BE67577DF /* InputSwitchShortcutFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSwitchShortcutFix.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -34,6 +36,7 @@
 		7B1A47832803EC297B6A7345 /* MacInputTweak */ = {
 			isa = PBXGroup;
 			children = (
+				F1AC2B79DCFB1B2BE67577DF /* InputSwitchShortcutFix.swift */,
 				BF0D206D5262464AAD360A45 /* MacInputTweak.swift */,
 				2CF321572F8E8121680FA547 /* main.swift */,
 				288B3CC30BA292D67E2E06AD /* WindowSpecificInputIntegration.swift */,
@@ -129,6 +132,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E7462FC18A70F7186E7F298C /* InputSwitchShortcutFix.swift in Sources */,
 				4B1974825C79BB659A16AE45 /* MacInputTweak.swift in Sources */,
 				B45A374B66A9FC3A10346B6F /* WindowSpecificInputIntegration.swift in Sources */,
 				F8C2CD75B949ADFFB60912DD /* main.swift in Sources */,

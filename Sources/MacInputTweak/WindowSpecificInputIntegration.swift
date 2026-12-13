@@ -1,182 +1,223 @@
-import Foundation
+import AppKit
 import ApplicationServices
 import Carbon
 
 @MainActor
-final class WindowSpecificInputMemory {
+final class WindowSpecificInputMemory: NSObject {
     var onStatusChanged: ((String?) -> Void)?
 
     private let inputSources = WindowInputSourceController()
-    private let pollInterval: TimeInterval = 0.15
     private var pollTimer: Timer?
-    private var notificationObservers: [NSObjectProtocol] = []
-    private var isRunning = false
+    private var focusObserver: AXObserver?
+    private var observedPID: pid_t?
+    private var retryObservationAfter: TimeInterval = 0
+    private var focusCheck: DispatchWorkItem?
     private var isPaused = false
     private var focusedWindowKey: WindowMemoryKey?
+    private var pendingRestore: PendingRestore?
     private var windowInputSources: [WindowMemoryKey: String] = [:]
-    private var suppressedSelectedSourceID: String?
     private var lastStatus: String?
+    private var isRunning: Bool { pollTimer != nil }
+
+    private final class PendingRestore {
+        let key: WindowMemoryKey
+        let previous: String
+        let target: String
+
+        init(key: WindowMemoryKey, previous: String, target: String) {
+            self.key = key
+            self.previous = previous
+            self.target = target
+        }
+    }
 
     func start() {
         guard !isRunning else { return }
-        isRunning = true
-        installInputSourceObserver()
-        startPolling()
-        refreshFocusedWindow(savePrevious: false)
-        updateStatus()
+        installObservers()
+        // Some apps don't publish AXFocusedWindowChanged. Keep a fallback for them.
+        let timer = Timer(timeInterval: 0.15, target: self, selector: #selector(handlePollTimer),
+                          userInfo: nil, repeats: true)
+        pollTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+        refreshFocusedWindow()
     }
 
     func stop() {
         guard isRunning else { return }
         pollTimer?.invalidate()
         pollTimer = nil
-        removeInputSourceObservers()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        DistributedNotificationCenter.default().removeObserver(self)
+        focusCheck?.cancel()
+        focusCheck = nil
+        observeWindows(of: nil)
+        pendingRestore = nil
         focusedWindowKey = nil
-        suppressedSelectedSourceID = nil
         windowInputSources.removeAll()
-        isRunning = false
-        updateStatus(nil)
+        updateStatus()
     }
 
     func setPaused(_ paused: Bool) {
         guard isPaused != paused else { return }
-        if paused {
-            saveCurrentFocusedWindowSource()
-        }
-
+        if paused { saveCurrentFocusedWindowSource() }
         isPaused = paused
-        suppressedSelectedSourceID = nil
-
-        if paused {
-            updateStatus("Window-specific input memory is paused while Caps mode is ON.")
-        } else {
-            focusedWindowKey = nil
-            refreshFocusedWindow(savePrevious: false)
-            updateStatus()
-        }
-    }
-
-    private func startPolling() {
-        pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(
-            timeInterval: pollInterval,
-            target: self,
-            selector: #selector(handlePollTimer(_:)),
-            userInfo: nil,
-            repeats: true
-        )
-        if let pollTimer {
-            RunLoop.main.add(pollTimer, forMode: .common)
-        }
+        pendingRestore = nil
+        focusedWindowKey = nil
+        refreshFocusedWindow()
     }
 
     @objc private func handlePollTimer(_ timer: Timer) {
-        _ = timer
-        refreshFocusedWindow(savePrevious: true)
+        if focusCheck == nil { refreshFocusedWindow() }
     }
 
-    private func refreshFocusedWindow(savePrevious: Bool) {
-        guard isRunning, !isPaused else { return }
+    private func scheduleFocusCheck() {
+        // Querying AX/TIS inside a focus change can block apps that are already
+        // restoring an input source for the new text field. Let AppKit finish first.
+        focusCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            self?.focusCheck = nil
+            self?.refreshFocusedWindow()
+        }
+        focusCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.045, execute: check)
+    }
 
+    private func refreshFocusedWindow() {
+        guard isRunning else { return }
+        guard !isPaused else {
+            updateStatus("Window-specific input memory is paused while Caps mode is ON.")
+            return
+        }
         guard AXIsProcessTrusted() else {
+            observeWindows(of: nil)
             focusedWindowKey = nil
             updateStatus("Window-specific input memory needs Accessibility permission.")
             return
         }
 
-        guard let currentWindow = FocusedWindowSnapshot.current(), currentWindow.pid != ProcessInfo.processInfo.processIdentifier else {
-            focusedWindowKey = nil
-            updateStatus()
-            return
-        }
-
-        let previousFocusedKey = focusedWindowKey
-        guard previousFocusedKey != currentWindow.key else {
-            return
-        }
-
-        if savePrevious,
-           let previousFocusedKey,
-           let currentSourceID = inputSources.currentSourceID(),
-           inputSources.canSelectSource(id: currentSourceID)
-        {
-            windowInputSources[previousFocusedKey] = currentSourceID
-        }
-
-        focusedWindowKey = currentWindow.key
-        if windowInputSources[currentWindow.key] == nil, let currentSourceID = inputSources.currentSourceID() {
-            windowInputSources[currentWindow.key] = currentSourceID
-        }
-
-        restoreInputSource(for: currentWindow.key)
+        let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        observeWindows(of: pid)
         updateStatus()
+        guard let key = WindowMemoryKey.current(), key.pid == pid else {
+            focusedWindowKey = nil
+            return
+        }
+        guard focusedWindowKey != key else { return }
+        // The system may already have selected the incoming window's source.
+        // Never save it against the window that just lost focus.
+        focusedWindowKey = key
+        pendingRestore = nil
+        guard let current = inputSources.currentSourceID() else { return }
+        if let target = windowInputSources[key] {
+            guard current != target else { return }
+            let request = PendingRestore(key: key, previous: current, target: target)
+            pendingRestore = request
+            restore(request, retry: false)
+        } else {
+            windowInputSources[key] = current
+        }
+    }
+
+    private func restore(_ request: PendingRestore, retry: Bool) {
+        guard inputSources.selectSource(id: request.target),
+              inputSources.currentSourceID() != request.target else {
+            pendingRestore = nil
+            return
+        }
+        // During app activation TIS can acknowledge the change while still returning
+        // the outgoing source. Only retry an unconfirmed selection in the same window.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
+            guard let self, self.pendingRestore === request else { return }
+            guard !retry, self.focusedWindowKey == request.key,
+                  self.isRunning, !self.isPaused,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == request.key.pid,
+                  WindowMemoryKey.current() == request.key,
+                  self.inputSources.currentSourceID() == request.previous else {
+                self.pendingRestore = nil
+                return
+            }
+            self.restore(request, retry: true)
+        }
     }
 
     private func saveCurrentFocusedWindowSource() {
-        guard isRunning else { return }
-        guard let currentSourceID = inputSources.currentSourceID(), inputSources.canSelectSource(id: currentSourceID) else { return }
-
-        if let currentWindow = FocusedWindowSnapshot.current(), currentWindow.pid != ProcessInfo.processInfo.processIdentifier {
-            focusedWindowKey = currentWindow.key
-            windowInputSources[currentWindow.key] = currentSourceID
-        } else if let focusedWindowKey {
-            windowInputSources[focusedWindowKey] = currentSourceID
-        }
-    }
-
-    private func restoreInputSource(for key: WindowMemoryKey) {
-        guard !isPaused, let targetSourceID = windowInputSources[key] else { return }
-        guard inputSources.canSelectSource(id: targetSourceID) else { return }
-        guard inputSources.currentSourceID() != targetSourceID else { return }
-
-        suppressedSelectedSourceID = targetSourceID
-        if !inputSources.selectSource(id: targetSourceID) {
-            suppressedSelectedSourceID = nil
+        guard isRunning, !isPaused, let key = WindowMemoryKey.current(),
+              key.pid == NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        // Source notifications and focus notifications can arrive in either order.
+        guard key == focusedWindowKey else {
+            refreshFocusedWindow()
             return
         }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            guard let self, self.suppressedSelectedSourceID == targetSourceID else { return }
-            self.suppressedSelectedSourceID = nil
+        guard let currentID = inputSources.currentSourceID() else { return }
+        if let request = pendingRestore, request.key == key {
+            guard currentID != request.previous else { return }
+            pendingRestore = nil
         }
+        windowInputSources[key] = currentID
     }
 
-    private func installInputSourceObserver() {
-        removeInputSourceObservers()
-        let center = DistributedNotificationCenter.default()
-        guard let name = WindowInputSourceController.selectedSourceChangedNotificationName else { return }
+    private func observeWindows(of pid: pid_t?) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard observedPID != pid || (focusObserver == nil && now >= retryObservationAfter) else { return }
+        if let focusObserver {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(focusObserver), .commonModes)
+        }
+        focusObserver = nil
+        observedPID = pid
+        retryObservationAfter = .infinity
+        guard let pid, pid != ProcessInfo.processInfo.processIdentifier else { return }
 
-        let observer = center.addObserver(
-            forName: name,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.handleInputSourceChanged()
+        // The first activation can precede the app's accessibility service.
+        retryObservationAfter = now + 0.5
+        var observer: AXObserver?
+        let result = AXObserverCreate(pid, { _, _, _, context in
+            guard let context else { return }
+            MainActor.assumeIsolated {
+                Unmanaged<WindowSpecificInputMemory>.fromOpaque(context).takeUnretainedValue().scheduleFocusCheck()
             }
-        }
-        notificationObservers = [observer]
-    }
-
-    private func removeInputSourceObservers() {
-        let center = DistributedNotificationCenter.default()
-        notificationObservers.forEach { center.removeObserver($0) }
-        notificationObservers.removeAll()
-    }
-
-    private func handleInputSourceChanged() {
-        guard isRunning, !isPaused else { return }
-        guard let selectedID = inputSources.currentSourceID() else { return }
-
-        if suppressedSelectedSourceID == selectedID {
-            suppressedSelectedSourceID = nil
+        }, &observer)
+        guard result == .success, let observer else { return }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.05)
+        let registration = AXObserverAddNotification(observer, app, kAXFocusedWindowChangedNotification as CFString,
+                                                     Unmanaged.passUnretained(self).toOpaque())
+        guard registration == .success else {
+            if registration == .notificationUnsupported { retryObservationAfter = .infinity }
             return
         }
+        focusObserver = observer
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+    }
 
-        if let currentWindow = FocusedWindowSnapshot.current() {
-            focusedWindowKey = currentWindow.key
-            windowInputSources[currentWindow.key] = selectedID
-            updateStatus()
+    private func installObservers() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(appActivated), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(appTerminated), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+        guard let name = WindowInputSourceController.selectedSourceChangedNotificationName else { return }
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(handleInputSourceChanged), name: name, object: nil
+        )
+    }
+
+    @objc private func appActivated(_ notification: Notification) {
+        scheduleFocusCheck()
+    }
+
+    @objc private func appTerminated(_ notification: Notification) {
+        guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+        let pid = app.processIdentifier
+        windowInputSources = windowInputSources.filter { $0.key.pid != pid }
+        if pid == observedPID { observeWindows(of: nil) }
+        if pid == focusedWindowKey?.pid { focusedWindowKey = nil }
+    }
+
+    @objc private func handleInputSourceChanged(_ notification: Notification) {
+        // A text field may report its source before the window change arrives.
+        // Let the focus check handle that transition instead of saving it twice.
+        guard isRunning, !isPaused, focusCheck == nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.020) { [weak self] in
+            guard let self, self.focusCheck == nil else { return }
+            self.saveCurrentFocusedWindowSource()
         }
     }
 
@@ -198,26 +239,15 @@ final class WindowSpecificInputMemory {
 
 private struct WindowMemoryKey: Hashable {
     let pid: pid_t
-    let token: UInt64
-}
+    let window: AXUIElement
 
-private struct FocusedWindowSnapshot {
-    let key: WindowMemoryKey
-    let pid: pid_t
-
-    static func current() -> FocusedWindowSnapshot? {
-        let systemWide = AXUIElementCreateSystemWide()
-
-        var focusedAppValue: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(
-            systemWide,
-            kAXFocusedApplicationAttribute as CFString,
-            &focusedAppValue
-        ) == .success, let focusedAppValue else {
-            return nil
-        }
-
-        let focusedApp = focusedAppValue as! AXUIElement
+    @MainActor
+    static func current() -> WindowMemoryKey? {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              pid != ProcessInfo.processInfo.processIdentifier else { return nil }
+        // Query only the frontmost app. A system-wide focus query can stall mid-switch.
+        let focusedApp = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(focusedApp, 0.025)
         var focusedWindowValue: CFTypeRef?
         guard AXUIElementCopyAttributeValue(
             focusedApp,
@@ -227,35 +257,7 @@ private struct FocusedWindowSnapshot {
             return nil
         }
 
-        let focusedWindow = focusedWindowValue as! AXUIElement
-        var pid: pid_t = 0
-        AXUIElementGetPid(focusedWindow, &pid)
-        guard pid != 0 else { return nil }
-
-        let token = windowNumber(from: focusedWindow) ?? UInt64(bitPattern: Int64(CFHash(focusedWindow)))
-        guard token != 0 else { return nil }
-        return FocusedWindowSnapshot(key: WindowMemoryKey(pid: pid, token: token), pid: pid)
-    }
-
-    private static func windowNumber(from window: AXUIElement) -> UInt64? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(window, "AXWindowNumber" as CFString, &value) == .success, let value else {
-            return nil
-        }
-
-        if let number = value as? NSNumber {
-            let raw = number.int64Value
-            return raw > 0 ? UInt64(raw) : nil
-        }
-
-        if CFGetTypeID(value) == CFNumberGetTypeID() {
-            var rawValue: Int64 = 0
-            if CFNumberGetValue((value as! CFNumber), .sInt64Type, &rawValue), rawValue > 0 {
-                return UInt64(rawValue)
-            }
-        }
-
-        return nil
+        return WindowMemoryKey(pid: pid, window: focusedWindowValue as! AXUIElement)
     }
 }
 
@@ -272,14 +274,10 @@ private final class WindowInputSourceController {
         return stringProperty(current, key: kTISPropertyInputSourceID)
     }
 
-    func canSelectSource(id: String) -> Bool {
-        guard let source = inputSource(for: id) else { return false }
-        return boolProperty(source, key: kTISPropertyInputSourceIsEnabled)
-            && boolProperty(source, key: kTISPropertyInputSourceIsSelectCapable)
-    }
-
     func selectSource(id: String) -> Bool {
-        guard let source = inputSource(for: id), canSelectSource(id: id) else { return false }
+        guard let source = inputSource(for: id),
+              boolProperty(source, key: kTISPropertyInputSourceIsEnabled),
+              boolProperty(source, key: kTISPropertyInputSourceIsSelectCapable) else { return false }
         return TISSelectInputSource(source) == noErr
     }
 

@@ -755,7 +755,7 @@ final class ControlsWindowController: NSWindowController, NSWindowDelegate {
         titleLabel.font = NSFont.systemFont(ofSize: 24, weight: .semibold)
 
         let subtitleLabel = NSTextField(
-            wrappingLabelWithString: "Small input fixes for macOS: instant Caps Lock typing and optional per-window input source memory."
+            wrappingLabelWithString: "Choose how Caps Lock and input source switching work on this Mac."
         )
         subtitleLabel.textColor = .secondaryLabelColor
 
@@ -868,6 +868,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let remapper = CapsLockRemapper()
     private let windowSpecificInputMemory = WindowSpecificInputMemory()
+    private var shortcutFix: InputSwitchShortcutFix?
     private let loginItemController = LoginItemController()
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let statusContextMenu = NSMenu()
@@ -892,6 +893,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let defaults = UserDefaults.standard
         isInstantCapsEnabled = defaults.object(forKey: Self.instantCapsPreferenceKey) as? Bool ?? false
         isWindowInputMemoryEnabled = defaults.object(forKey: Self.windowInputMemoryPreferenceKey) as? Bool ?? false
+        defaults.removeObject(forKey: "InputSwitchShortcutFixEnabled")
         isStartWithMacOSEnabled = defaults.object(forKey: Self.startWithMacOSPreferenceKey) as? Bool ?? false
         isStartMinimizedEnabled = defaults.object(forKey: Self.startMinimizedPreferenceKey) as? Bool ?? false
         super.init()
@@ -933,12 +935,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         permissionRetryTimer?.invalidate()
+        shortcutFix?.stop()
         windowSpecificInputMemory.stop()
         remapper.stop()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        retryFailedInstantCapsIfNeeded()
+        retryFailedHooksIfNeeded()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -1081,6 +1084,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applyFeatureSettings(promptForPermission: Bool) {
         applyInstantCapsSetting(promptForPermission: promptForPermission)
+        shortcutFix = InputSwitchShortcutFix.start()
         applyWindowInputMemorySetting(promptForPermission: promptForPermission)
         refreshUI(capsModeEnabled: remapper.capsModeEnabled)
     }
@@ -1114,21 +1118,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func retryFailedInstantCapsIfNeeded() {
-        guard isInstantCapsEnabled, !remapperRunning else {
-            updatePermissionRetryTimer()
-            return
-        }
+    private var hasFailedHooks: Bool {
+        (isInstantCapsEnabled && !remapperRunning) || shortcutFix == nil
+    }
 
-        applyInstantCapsSetting(promptForPermission: false)
-        if isWindowInputMemoryEnabled {
-            windowSpecificInputMemory.setPaused(remapper.capsModeEnabled)
+    private func retryFailedHooksIfNeeded() {
+        if isInstantCapsEnabled && !remapperRunning {
+            applyInstantCapsSetting(promptForPermission: false)
+            if isWindowInputMemoryEnabled {
+                windowSpecificInputMemory.setPaused(remapper.capsModeEnabled)
+            }
+        }
+        if shortcutFix == nil {
+            shortcutFix = InputSwitchShortcutFix.start()
         }
         refreshUI(capsModeEnabled: remapper.capsModeEnabled)
     }
 
     private func updatePermissionRetryTimer() {
-        let shouldRetry = isInstantCapsEnabled && !remapperRunning
+        let shouldRetry = hasFailedHooks
         if shouldRetry, permissionRetryTimer == nil {
             let timer = Timer(
                 timeInterval: 1.0,
@@ -1147,7 +1155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func handlePermissionRetryTimer(_ timer: Timer) {
         _ = timer
-        retryFailedInstantCapsIfNeeded()
+        retryFailedHooksIfNeeded()
     }
 
     private func applyWindowInputMemorySetting(promptForPermission: Bool) {
@@ -1186,12 +1194,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        if !isInstantCapsEnabled && !isWindowInputMemoryEnabled {
-            controlsWindowController?.setStatus(text: "Both tweaks are off. macOS input behavior is unchanged.", isError: false)
-            setStatusBarIcon(mode: .disabled)
-            return
-        }
-
         if isInstantCapsEnabled && !remapperRunning {
             let errorText = lastHookError ?? "Instant Caps Lock keyboard hook unavailable."
             controlsWindowController?.setStatus(text: errorText, isError: true)
@@ -1216,24 +1218,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusLines.append("Window-specific input memory is off.")
         }
 
+        if shortcutFix == nil {
+            statusLines.append("Could not start automatic shortcut handling. Check Accessibility access.")
+        }
         controlsWindowController?.setStatus(text: statusLines.joined(separator: "\n"), isError: false)
 
-        if isInstantCapsEnabled {
-            if remapperWarning != nil {
-                setStatusBarIcon(mode: .warning)
-            } else {
-                setStatusBarIcon(mode: capsModeEnabled ? .enabledCapsOn : .enabledCapsOff)
-            }
+        if shortcutFix == nil || remapperWarning != nil {
+            setStatusBarIcon(mode: .warning)
+        } else if isInstantCapsEnabled {
+            setStatusBarIcon(mode: capsModeEnabled ? .enabledCapsOn : .enabledCapsOff)
         } else {
-            setStatusBarIcon(mode: .windowMemoryOnly)
+            setStatusBarIcon(mode: .inputSwitching)
         }
     }
 
     private enum StatusIconMode {
-        case disabled
         case enabledCapsOff
         case enabledCapsOn
-        case windowMemoryOnly
+        case inputSwitching
         case warning
         case error
     }
@@ -1241,13 +1243,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setStatusBarIcon(mode: StatusIconMode) {
         let symbolName: String
         switch mode {
-        case .disabled:
-            symbolName = "capslock"
         case .enabledCapsOff:
             symbolName = "capslock"
         case .enabledCapsOn:
             symbolName = "capslock.fill"
-        case .windowMemoryOnly:
+        case .inputSwitching:
             symbolName = "keyboard"
         case .warning:
             symbolName = "exclamationmark.triangle"
