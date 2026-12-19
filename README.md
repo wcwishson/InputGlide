@@ -1,10 +1,12 @@
 # Mac Input Tweak
 
-Switch between English and Pinyin without losing track of which language you were using in each window. Mac Input Tweak lives in the macOS menu bar and can also make Caps Lock respond to a quick tap.
+Write in English in one window and use Pinyin in another, even in the same app. Turn on **window-specific input memory** and Mac Input Tweak restores your last input source when you switch back.
 
-**[Download Mac Input Tweak 2.1.0](https://github.com/wcwishson/Mac-Input-Tweak/releases/download/v2.1.0/Mac-Input-Tweak-2.1.0.zip)** | [All releases](https://github.com/wcwishson/Mac-Input-Tweak/releases)
+If quick taps on Caps Lock get ignored, turn on **instant Caps Lock**. You can use either feature on its own.
 
-Requires macOS 13 or later. One download works on Apple silicon and Intel Macs.
+**[Download Mac Input Tweak 2.1.0](https://github.com/wcwishson/Mac-Input-Tweak/releases/download/v2.1.0/Mac-Input-Tweak-2.1.0.zip)** · [Latest release](https://github.com/wcwishson/Mac-Input-Tweak/releases/latest) · Free
+
+Works on Intel and Apple silicon Macs running macOS 13 or later. Check the [permissions](#permissions) before first use.
 
 ## What's new in 2.1.0
 
