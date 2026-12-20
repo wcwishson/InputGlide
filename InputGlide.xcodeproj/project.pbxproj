@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		4B1974825C79BB659A16AE45 /* MacInputTweak.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0D206D5262464AAD360A45 /* MacInputTweak.swift */; };
+		4B1974825C79BB659A16AE45 /* InputGlide.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0D206D5262464AAD360A45 /* InputGlide.swift */; };
 		90E3D7E8BC6134B9BB53CA7F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E52C2034A50C422BD30459EB /* Assets.xcassets */; };
 		B45A374B66A9FC3A10346B6F /* WindowSpecificInputIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 288B3CC30BA292D67E2E06AD /* WindowSpecificInputIntegration.swift */; };
 		E7462FC18A70F7186E7F298C /* InputSwitchShortcutFix.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1AC2B79DCFB1B2BE67577DF /* InputSwitchShortcutFix.swift */; };
@@ -15,10 +15,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		1391C78912578BA7A50192A4 /* MacInputTweak.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MacInputTweak.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1391C78912578BA7A50192A4 /* InputGlide.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = InputGlide.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		288B3CC30BA292D67E2E06AD /* WindowSpecificInputIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSpecificInputIntegration.swift; sourceTree = "<group>"; };
 		2CF321572F8E8121680FA547 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
-		BF0D206D5262464AAD360A45 /* MacInputTweak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacInputTweak.swift; sourceTree = "<group>"; };
+		BF0D206D5262464AAD360A45 /* InputGlide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputGlide.swift; sourceTree = "<group>"; };
 		E52C2034A50C422BD30459EB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F1AC2B79DCFB1B2BE67577DF /* InputSwitchShortcutFix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSwitchShortcutFix.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -27,22 +27,22 @@
 		640DCE04EB8EFB9BE3DE226E = {
 			isa = PBXGroup;
 			children = (
-				7B1A47832803EC297B6A7345 /* MacInputTweak */,
+				7B1A47832803EC297B6A7345 /* InputGlide */,
 				807839FBE409966710475631 /* Resources */,
 				A23D3283C067F83FEDF0F769 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		7B1A47832803EC297B6A7345 /* MacInputTweak */ = {
+		7B1A47832803EC297B6A7345 /* InputGlide */ = {
 			isa = PBXGroup;
 			children = (
 				F1AC2B79DCFB1B2BE67577DF /* InputSwitchShortcutFix.swift */,
-				BF0D206D5262464AAD360A45 /* MacInputTweak.swift */,
+				BF0D206D5262464AAD360A45 /* InputGlide.swift */,
 				2CF321572F8E8121680FA547 /* main.swift */,
 				288B3CC30BA292D67E2E06AD /* WindowSpecificInputIntegration.swift */,
 			);
-			name = MacInputTweak;
-			path = Sources/MacInputTweak;
+			name = InputGlide;
+			path = Sources/InputGlide;
 			sourceTree = "<group>";
 		};
 		807839FBE409966710475631 /* Resources */ = {
@@ -56,7 +56,7 @@
 		A23D3283C067F83FEDF0F769 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				1391C78912578BA7A50192A4 /* MacInputTweak.app */,
+				1391C78912578BA7A50192A4 /* InputGlide.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -64,9 +64,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		C9BFB99124CCFFFDDAFC5310 /* MacInputTweak */ = {
+		C9BFB99124CCFFFDDAFC5310 /* InputGlide */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 8EAE2FC326AF8571C85D05E1 /* Build configuration list for PBXNativeTarget "MacInputTweak" */;
+			buildConfigurationList = 8EAE2FC326AF8571C85D05E1 /* Build configuration list for PBXNativeTarget "InputGlide" */;
 			buildPhases = (
 				1C1E1B3ABCCF678E0E55D679 /* Sources */,
 				6BA08FBF4452A3FB6ED86B30 /* Resources */,
@@ -75,11 +75,11 @@
 			);
 			dependencies = (
 			);
-			name = MacInputTweak;
+			name = InputGlide;
 			packageProductDependencies = (
 			);
-			productName = MacInputTweak;
-			productReference = 1391C78912578BA7A50192A4 /* MacInputTweak.app */;
+			productName = InputGlide;
+			productReference = 1391C78912578BA7A50192A4 /* InputGlide.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -97,7 +97,7 @@
 					};
 				};
 			};
-			buildConfigurationList = EFD3B4B567884FA7F9972223 /* Build configuration list for PBXProject "MacInputTweak" */;
+			buildConfigurationList = EFD3B4B567884FA7F9972223 /* Build configuration list for PBXProject "InputGlide" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -111,7 +111,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				C9BFB99124CCFFFDDAFC5310 /* MacInputTweak */,
+				C9BFB99124CCFFFDDAFC5310 /* InputGlide */,
 			);
 		};
 /* End PBXProject section */
@@ -133,7 +133,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E7462FC18A70F7186E7F298C /* InputSwitchShortcutFix.swift in Sources */,
-				4B1974825C79BB659A16AE45 /* MacInputTweak.swift in Sources */,
+				4B1974825C79BB659A16AE45 /* InputGlide.swift in Sources */,
 				B45A374B66A9FC3A10346B6F /* WindowSpecificInputIntegration.swift in Sources */,
 				F8C2CD75B949ADFFB60912DD /* main.swift in Sources */,
 			);
@@ -225,7 +225,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wcwishson.macinputtweak;
-				PRODUCT_NAME = "Mac Input Tweak";
+				PRODUCT_NAME = "InputGlide";
 				SDKROOT = macosx;
 			};
 			name = Release;
@@ -251,7 +251,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.wcwishson.macinputtweak;
-				PRODUCT_NAME = "Mac Input Tweak";
+				PRODUCT_NAME = "InputGlide";
 				SDKROOT = macosx;
 			};
 			name = Debug;
@@ -314,7 +314,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		8EAE2FC326AF8571C85D05E1 /* Build configuration list for PBXNativeTarget "MacInputTweak" */ = {
+		8EAE2FC326AF8571C85D05E1 /* Build configuration list for PBXNativeTarget "InputGlide" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A012693787416DBE08D2CAF9 /* Debug */,
@@ -323,7 +323,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		EFD3B4B567884FA7F9972223 /* Build configuration list for PBXProject "MacInputTweak" */ = {
+		EFD3B4B567884FA7F9972223 /* Build configuration list for PBXProject "InputGlide" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				0BB2DF3323EDF672CB285977 /* Debug */,

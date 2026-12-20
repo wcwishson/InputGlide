@@ -512,11 +512,11 @@ enum PermissionHelper {
 
         switch (accessibilityGranted, inputMonitoringGranted) {
         case (false, false):
-            return "Accessibility and Input Monitoring are off for this app. Open both privacy pages and turn on Mac Input Tweak."
+            return "Accessibility and Input Monitoring are off for this app. Open both privacy pages and turn on InputGlide."
         case (false, true):
-            return "Accessibility is off for this app. Open Accessibility and turn on Mac Input Tweak."
+            return "Accessibility is off for this app. Open Accessibility and turn on InputGlide."
         case (true, false):
-            return "Input Monitoring is off for this app. Open Input Monitoring and turn on Mac Input Tweak."
+            return "Input Monitoring is off for this app. Open Input Monitoring and turn on InputGlide."
         case (true, true):
             return nil
         }
@@ -719,7 +719,7 @@ final class ControlsWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Mac Input Tweak"
+        window.title = "InputGlide"
         window.isReleasedWhenClosed = false
         window.center()
 
@@ -751,7 +751,7 @@ final class ControlsWindowController: NSWindowController, NSWindowDelegate {
     private func buildUI() {
         guard let contentView = window?.contentView else { return }
 
-        let titleLabel = NSTextField(labelWithString: "Mac Input Tweak")
+        let titleLabel = NSTextField(labelWithString: "InputGlide")
         titleLabel.font = NSFont.systemFont(ofSize: 24, weight: .semibold)
 
         let subtitleLabel = NSTextField(
@@ -953,7 +953,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         button.target = self
         button.action = #selector(handleStatusItemClick)
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        button.toolTip = "Mac Input Tweak"
+        button.toolTip = "InputGlide"
     }
 
     private func installContextMenu() {
@@ -1257,7 +1257,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let symbolConfig = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
         if
-            let baseImage = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Mac Input Tweak"),
+            let baseImage = NSImage(systemSymbolName: symbolName, accessibilityDescription: "InputGlide"),
             let configuredImage = baseImage.withSymbolConfiguration(symbolConfig)
         {
             configuredImage.isTemplate = true

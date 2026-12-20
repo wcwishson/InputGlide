@@ -4,17 +4,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "MacInputTweak",
+    name: "InputGlide",
     platforms: [
         .macOS(.v13),
     ],
     products: [
-        .executable(name: "MacInputTweak", targets: ["MacInputTweak"]),
+        .executable(name: "InputGlide", targets: ["InputGlide"]),
     ],
     targets: [
         .executableTarget(
-            name: "MacInputTweak",
-            path: "Sources/MacInputTweak"
+            name: "InputGlide",
+            path: "Sources/InputGlide"
         ),
     ]
 )
